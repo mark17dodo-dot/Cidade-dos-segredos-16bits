@@ -8,7 +8,7 @@
 <div class="card"><div class="tag" id="phase">Sala</div><h2 id="heading">Aguardando...</h2><div class="code" id="roomCode"></div><p id="message" class="muted"></p></div>
 <div id="moderator" class="card hidden"><h2>🛡 Painel de controle</h2><p class="muted">Você controla as fases e acompanha a sala. Você controla as fases e acompanha os participantes. O moderador não participa como jogador.</p><div id="modControls"></div><h3>Participantes</h3><div id="modRoster" class="grid"></div><p id="modMsg" class="muted"></p></div>
 <div id="student" class="card hidden"><div class="tag">🎮 SUA FICHA DE JOGADOR</div><h2 id="studentName"></h2><div class="role" id="studentRole"></div><p id="studentDesc"></p><div id="studentAction"></div><div class="notice" id="studentStatus"></div></div>
-<div class="card"><h3>🏘 Estado da cidade</h3><div id="publicRoster" class="grid"></div></div>
+<div class="card"><h3>📜 Atualizações da partida</h3><p class="muted">Todos os participantes podem acompanhar os acontecimentos, mesmo depois de serem eliminados.</p><div id="publicUpdates"></div></div><div class="card"><h3>🏘 Estado da cidade</h3><div id="publicRoster" class="grid"></div></div>
 </section></main><footer>Use o código somente com os participantes da sua turma.</footer>
 <script>
 let code='',token='',isMod=false,modToken='',timer=null,lastPhase='',interactionUntil=0;
@@ -26,6 +26,7 @@ async function refresh(){
  catch(e){$('message').textContent=e.message}
 }
 function render(s){$('phase').textContent=s.phase==='lobby'?'Sala de espera':s.phase==='night'?'Noite '+s.round:s.phase==='voting'?'Votação':'Resultado';$('heading').textContent=s.finished?'Partida encerrada':s.phase==='lobby'?'Aguardando início':s.phase==='night'?'A noite está acontecendo':s.phase==='voting'?'Votação em andamento':'Resultado da rodada';$('message').textContent=s.message||'';$('message').textContent+=(s.phaseDeadline?' • Tempo restante: '+formatTime(s.phaseDeadline-Date.now()):'');$('publicRoster').innerHTML=s.roster.map(p=>`<div class="player">${esc(p.name)} — ${p.alive?'Em jogo':'Saiu do jogo'}</div>`).join('');
+ $('publicUpdates').innerHTML=(s.history||[]).map(h=>`<div class="notice"><b>Rodada ${h.round}</b><br>${esc(h.night||h.vote||h.text||(h.final?winnerText(h.final):''))}</div>`).join('')+(s.finished?`<div class="notice success"><h2>${winnerText(s.winner)}</h2></div>`:'');
  if(isMod){$('moderator').classList.remove('hidden');$('student').classList.add('hidden');renderMod(s)}else{$('student').classList.remove('hidden');$('moderator').classList.add('hidden');renderStudent(s)}
 }
 function renderMod(s){let m=s.moderator;if(!m)return;$('modRoster').innerHTML=m.players.map(p=>`<div class="player"><b>${esc(p.name)}</b><br><small>${p.alive?'Ativo':'Eliminado'} • ${p.role==='Cidadão comum'?'<span>Sem ação noturna</span>':p.acted?'<span class="done">Ação feita</span>':'<span class="wait">Ação pendente</span>'} • ${p.voted?'<span class="done">Votou</span>':'<span class="wait">Não votou</span>'}</small></div>`).join('');
@@ -40,11 +41,12 @@ function renderMod(s){let m=s.moderator;if(!m)return;$('modRoster').innerHTML=m.
  $('modMsg').textContent=s.finished?'Partida finalizada.':'';
 }
 function renderStudent(s){let p=s.me;if(!p)return;$('studentName').textContent=p.name;$('studentRole').textContent=p.role||'Aguardando sorteio';$('studentDesc').textContent=p.role?p.description:'Seu papel secreto será revelado quando o moderador iniciar a partida.';
- let area='';if(!p.alive)area='<div class="notice">Você saiu do jogo. Acompanhe a partida, mas não pode mais agir nem votar.</div>';
+ let area='';if(!p.alive)area='<div class="notice">Você saiu do jogo. Não pode mais agir nem votar, mas continua acompanhando todas as atualizações e resultados da partida no painel acima.</div>'+ (s.publicResult?`<div class="notice"><b>Último acontecimento:</b> ${esc(s.publicResult)}</div>`:'');
  else if(s.phase==='night'){area=actionForm(p,s.roster);$('studentStatus').textContent=p.acted?'Sua ação foi registrada. A rodada avançará quando todos concluírem.':'Sua ação ainda não foi enviada.'}
  else if(s.phase==='voting'){area=`<div class="notice"><b>Resultado da noite:</b> ${esc(s.publicResult||'Nenhuma eliminação durante a noite.')}</div>`+(p.voted?'<div class="notice success">Seu voto foi registrado. Aguarde.</div>':voteForm(s.roster,p.name));$('studentStatus').textContent=p.voted?'Você já votou.':'A votação está aberta.'}
  else if(s.phase==='result'){area=`<div class="notice">${esc(s.publicResult||'A rodada terminou.')}</div>${s.finished?`<h2>${winnerText(s.winner)}</h2>`:'Aguarde o moderador iniciar a próxima noite.'}`;$('studentStatus').textContent='Resultado divulgado para todos.'}
  else {$('studentStatus').textContent='Aguardando o início da partida.'}
+ if(s.finished)area+=`<div class="notice success"><h2>${winnerText(s.winner)}</h2></div>`;
  if(p.result)area+=`<div class="notice"><b>Seu resultado privado:</b> ${esc(p.result)}</div>`;
  $('studentAction').innerHTML=area;
 }
