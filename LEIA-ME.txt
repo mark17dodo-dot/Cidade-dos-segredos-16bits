@@ -1,0 +1,62 @@
+CIDADE DOS SEGREDOS — VERSÃO ONLINE (REDES DIFERENTES)
+=====================================================
+
+Esta versão está preparada para hospedagem na internet. Depois de publicada, cada aluno
+poderá entrar de qualquer rede usando o endereço HTTPS do site e o código da sala.
+
+IMPORTANTE: o ZIP não é um site já publicado. É o projeto pronto para publicar em um
+serviço de hospedagem. Não é possível criar a conta de hospedagem nem publicar no seu
+nome a partir deste arquivo.
+
+PUBLICAÇÃO SUGERIDA: RENDER + GITHUB
+------------------------------------
+1. Crie uma conta no GitHub e entre em https://github.com
+2. Crie um repositório novo, por exemplo: cidade-dos-segredos-online.
+3. Envie para esse repositório todos os arquivos e pastas que estão neste ZIP.
+   (Inclua server.js, package.json, render.yaml, public/ e LEIA-ME.txt.)
+4. Crie/entre em uma conta em https://render.com
+5. No painel do Render, escolha New > Blueprint.
+6. Conecte o GitHub e selecione o repositório que você acabou de criar.
+7. O Render identificará o arquivo render.yaml. Confirme a criação do serviço.
+8. Quando o serviço ficar como Live, copie o endereço HTTPS gerado, por exemplo:
+   https://cidade-dos-segredos-online.onrender.com
+9. Abra esse endereço. Você, como moderador, cria a sala e informa o código aos alunos.
+10. Cada aluno abre o MESMO endereço em seu próprio dispositivo e entra com o código
+    e o nome que você cadastrou.
+
+COMO FUNCIONA
+-------------
+- O moderador informa seu próprio nome, define o número de alunos (5 a 30) e cadastra os nomes.
+- O moderador também recebe um personagem e um papel secreto, podendo usar poderes e votar.
+- O moderador mantém o painel de controle e sua ficha de jogador aparece separadamente.
+- O servidor cria um código aleatório exclusivo para a sala.
+- Cada aluno entra com o código e seu nome.
+- O papel e a ação de cada aluno são privados para os outros alunos.
+- O painel do moderador mostra participantes, estado de cada jogador, ações realizadas,
+  votos recebidos e um registro detalhado de quem fez o quê e em quem.
+- O moderador encerra a noite e a votação, publica o resultado e inicia a próxima rodada.
+- Alunos eliminados não podem continuar agindo ou votando.
+
+AVISOS IMPORTANTES
+------------------
+- A versão gratuita de alguns provedores pode suspender serviços inativos. Ao voltar,
+  pode demorar alguns instantes para abrir.
+- Esta versão mantém as salas na memória do servidor. Se o serviço reiniciar ou dormir,
+  as partidas ativas podem ser perdidas. Faça uma partida de teste antes de usar em aula.
+- O registro detalhado de ações e votos fica visível somente no painel do moderador.
+- Compartilhe o endereço e o código apenas com os participantes.
+- Não use nomes completos nem dados pessoais desnecessários. Apelidos ou primeiro nome
+  são suficientes para a atividade.
+- Para uso recorrente ou partidas importantes, o ideal é adicionar banco de dados persistente
+  e proteção extra do painel do moderador.
+- O moderador deve manter o navegador aberto durante a partida.
+- Não é preciso instalar nada nos dispositivos dos alunos.
+- O site pode ser adicionado à tela inicial do celular como um app (PWA): no Android, abra o site no Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”; no iPhone, abra no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.
+- O visual foi adaptado para celular, com interface retrô inspirada em jogos de 16 bits. A instalação PWA exige que o site esteja publicado em HTTPS.
+
+INICIAR LOCALMENTE PARA TESTAR
+-----------------------------
+Instale Node.js 18 ou mais recente e execute:
+  npm install
+  npm start
+Depois abra http://localhost:3000.

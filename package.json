@@ -1,0 +1,13 @@
+{
+  "name": "cidade-dos-segredos-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jogo multiplayer de dedução para sala de aula",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
