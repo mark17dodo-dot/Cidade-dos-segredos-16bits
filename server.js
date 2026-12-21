@@ -22,17 +22,29 @@ const read=req=>new Promise((ok,no)=>{let b='';req.on('data',x=>b+=x);req.on('en
 const id=()=>crypto.randomBytes(12).toString('hex'), code=()=>crypto.randomBytes(3).toString('hex').toUpperCase();
 function publicState(r,token){
  const p=r.players.find(x=>x.token===token),mod=token===r.modToken;
- return {code:r.code,phase:r.phase,round:r.round,started:r.started,finished:r.finished,winner:r.winner,
+ return {code:r.code,capacity:r.capacity,phase:r.phase,round:r.round,started:r.started,finished:r.finished,winner:r.winner,
   roster:r.players.map(x=>({name:x.name,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),
   me:p?{name:p.name,role:p.role,team:p.team,description:p.description,alive:p.alive,acted:!!r.actions[p.token],voted:!!r.votes[p.token],result:r.privateResults[p.token]||null}:null,
   moderator:mod?{secret:r.modSecret,players:r.players.map(x=>({name:x.name,role:x.role,team:x.team,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),actionCount:Object.keys(r.actions).length,voteCount:Object.keys(r.votes).length,history:r.history,eventLog:r.eventLog}:null,
   message:r.message,publicResult:r.publicResult,phaseDeadline:r.phaseDeadline||null};
 }
 function active(r){return r.players.filter(p=>p.alive)}
+function assignRoles(r){
+ let count=r.players.length, pool=roles.slice(0,Math.min(count,roles.length));
+ if(count>15){for(let i=15;i<count;i++)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
+ if(count<15){
+  let culpritCount=count>=12?3:2;
+  pool=roles.filter(x=>x[1]!=='Culpados').slice(0,count-culpritCount);
+  pool.unshift(...Array.from({length:culpritCount},(_,i)=>roles[i]));
+  while(pool.length<count)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.']);
+ }
+ for(let i=pool.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+ r.players.forEach((p,i)=>{p.role=pool[i][0];p.team=pool[i][1];p.description=pool[i][2]});
+}
 function winCheck(r){
  const a=active(r),bad=a.filter(p=>p.team==='Culpados').length,good=a.filter(p=>p.team==='Cidade').length;
  if(bad===0){r.winner='Cidade';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
- else if(bad>=good){r.winner='Culpados';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
+ else if(bad>=good){r.winner='Assassinos';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
  else if(a.length===0){r.winner='Empate';r.finished=true;r.phase='result';r.publicResult='A partida terminou em empate.'}
 }
 function resolveNight(r){
@@ -41,6 +53,11 @@ function resolveNight(r){
  const assassinTargets=acts.filter(a=>a.kind==='attack').map(a=>a.target);
  let attack=null;if(assassinTargets.length){let counts={};assassinTargets.forEach(x=>counts[x]=(counts[x]||0)+1);let top=Math.max(...Object.values(counts)),w=Object.keys(counts).filter(k=>counts[k]===top);if(w.length===1)attack=w[0]}
  let deaths=[];if(attack&&attack!==blocked&&!protectedIds.has(attack))deaths.push(attack);
+ // Se o investigador apontar corretamente para um Assassino, esse alvo é eliminado ao resolver a noite.
+ for(const a of acts.filter(x=>x.kind==='investigate')){
+  const target=r.players.find(p=>p.token===a.target&&p.alive);
+  if(target&&target.role==='Assassino'&&target.token!==blocked&&!protectedIds.has(target.token))deaths.push(target.token);
+ }
  const hunter=acts.find(a=>a.kind==='hunter');if(hunter&&hunter.target!==blocked&&!protectedIds.has(hunter.target))deaths.push(hunter.target);
  deaths=[...new Set(deaths)];
  if(deaths.length&&acts.some(a=>a.kind==='doctor'&&a.by!==blocked))deaths=[];
@@ -80,24 +97,20 @@ async function handler(req,res){
  try{
  let b=await read(req);
  if(req.method==='POST'&&p==='/api/create'){
-  const count=Math.max(5,Math.min(30,Number(b.count)||15));
-  let names=(b.names||[]).map(x=>String(x).trim()).filter(Boolean);
-  if(names.length!==count)return send(res,400,{error:`Informe exatamente ${count} nomes de alunos. O moderador não ocupa uma vaga de jogador.`});
-  if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)return send(res,400,{error:'Existem nomes repetidos na lista. Use nomes diferentes para cada aluno.'});
-  let pool=roles.slice(0,Math.min(count,roles.length));
-  if(count>15){for(let i=15;i<count;i++)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
-  if(count<15){let culpritCount=count>=12?3:2;pool=roles.filter(x=>x[1]!=='Culpados').slice(0,count-culpritCount);pool.unshift(...Array.from({length:culpritCount},(_,i)=>roles[i]));while(pool.length<count)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
-  for(let i=pool.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
-  const players=names.map((name,i)=>({name,token:id(),role:pool[i][0],team:pool[i][1],description:pool[i][2],alive:true,used:{}}));
-  const modToken=id();
-  let r={code:code(),modToken,players,phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Aguardando participantes entrarem.',publicResult:'',phaseDeadline:null};
-  rooms.set(r.code,r);return send(res,200,{code:r.code,moderatorToken:modToken,players:r.players.map(x=>({name:x.name,token:x.token}))});
+  const capacity=Math.max(5,Math.min(30,Number(b.count)||15));
+  const r={code:code(),modToken:id(),capacity,players:[],phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Sala criada. Aguardando os jogadores entrarem.',publicResult:'',phaseDeadline:null};
+  rooms.set(r.code,r);return send(res,200,{code:r.code,moderatorToken:r.modToken,capacity});
  }
  if(req.method==='POST'&&p==='/api/join'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r)return send(res,404,{error:'Código de sala não encontrado.'});
   if(r.started)return send(res,400,{error:'A partida já começou.'});
-  let pl=r.players.find(x=>x.name.toLowerCase()===String(b.name||'').trim().toLowerCase());
-  if(!pl)return send(res,404,{error:'Esse nome não está na lista desta sala. Confira com o moderador.'});
+  const name=String(b.name||'').trim();
+  if(name.length<2||name.length>24)return send(res,400,{error:'Digite um nome entre 2 e 24 caracteres.'});
+  if(r.players.some(pl=>pl.name.toLowerCase()===name.toLowerCase()))return send(res,409,{error:'Esse nome já está sendo usado nesta sala. Escolha outro.'});
+  if(r.players.length>=r.capacity)return send(res,400,{error:'A sala já atingiu o limite de participantes.'});
+  const pl={name,token:id(),role:null,team:null,description:'Aguardando o início da partida.',alive:true,used:{}};
+  r.players.push(pl);
+  r.message=`${name} entrou na sala.`;
   return send(res,200,{token:pl.token,state:publicState(r,pl.token)});
  }
  if(req.method==='GET'&&p==='/api/state'){
@@ -106,7 +119,7 @@ async function handler(req,res){
  }
  if(req.method==='POST'&&p==='/api/mod'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r||b.token!==r.modToken)return send(res,403,{error:'Acesso do moderador inválido.'});
-  if(b.cmd==='start'&&r.phase==='lobby'){r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+180000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
+  if(b.cmd==='start'&&r.phase==='lobby'){if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});assignRoles(r);r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+180000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
   if(b.cmd==='resolve'&&r.phase==='night')resolveNight(r);
   if(b.cmd==='finishvote'&&r.phase==='voting')finishVote(r);
   if(b.cmd==='next'&&r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+180000;r.message=`Noite ${r.round}: façam suas escolhas.`}
