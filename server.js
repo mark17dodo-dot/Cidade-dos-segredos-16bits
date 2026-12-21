@@ -75,6 +75,7 @@ async function handler(req,res){
   let count=Math.max(5,Math.min(30,Number(b.count)||15)),names=(b.names||[]).slice(0,count).map(x=>String(x).trim()).filter(Boolean);
   while(names.length<count)names.push('Jogador '+(names.length+1));
   const moderatorName=String(b.moderatorName||'Moderador').trim()||'Moderador';
+  if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)return send(res,400,{error:'Existem nomes repetidos na lista. Use nomes diferentes para cada participante.'});
   if(names.some(n=>n.toLowerCase()===moderatorName.toLowerCase()))return send(res,400,{error:'O nome do moderador não pode repetir um participante.'});
   names.push(moderatorName); const total=names.length;
   let pool=roles.slice(0,Math.min(total,roles.length));
@@ -109,7 +110,7 @@ async function handler(req,res){
   let r=rooms.get(String(b.code||'').toUpperCase()),pl=r?.players.find(x=>x.token===b.token);
   if(!pl||!pl.alive||r.phase!=='night')return send(res,403,{error:'Não é possível enviar essa ação agora.'});
   if(r.actions[pl.token])return send(res,400,{error:'Você já enviou sua ação nesta noite.'});
-  let target=r.players.find(x=>x.token===b.target&&x.alive);
+  let target=r.players.find(x=>x.name===String(b.targetName||'')&&x.alive);
   const role=pl.role,kind=b.kind;
   let allowed={'Assassino':['attack'],'Mago':['protect'],'Guardião':['protect'],'Médico':['doctor'],'Investigador':['investigate'],'Telepata':['telepath'],'Observador':['observe'],'Caçador':['hunter'],'Alquimista':['block'],'Impostor':['fake']};
   if(kind!=='pass'&&!(allowed[role]||[]).includes(kind))return send(res,403,{error:'Ação não permitida para seu personagem.'});
@@ -124,7 +125,7 @@ async function handler(req,res){
   return send(res,200,{ok:true});
  }
  if(req.method==='POST'&&p==='/api/vote'){
-  let r=rooms.get(String(b.code||'').toUpperCase()),pl=r?.players.find(x=>x.token===b.token),target=r?.players.find(x=>x.token===b.target&&x.alive);
+  let r=rooms.get(String(b.code||'').toUpperCase()),pl=r?.players.find(x=>x.token===b.token),target=r?.players.find(x=>x.name===String(b.targetName||'')&&x.alive);
   if(!pl||!pl.alive||r.phase!=='voting'||!target||target===pl)return send(res,403,{error:'Voto inválido ou votação fechada.'});
   if(r.votes[pl.token])return send(res,400,{error:'Você já votou.'});
   r.votes[pl.token]=target.token;
