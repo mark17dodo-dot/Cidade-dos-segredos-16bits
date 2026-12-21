@@ -26,7 +26,7 @@ function publicState(r,token){
   roster:r.players.map(x=>({name:x.name,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),
   me:p?{name:p.name,role:p.role,team:p.team,description:p.description,alive:p.alive,acted:!!r.actions[p.token],voted:!!r.votes[p.token],result:r.privateResults[p.token]||null}:null,
   moderator:mod?{secret:r.modSecret,players:r.players.map(x=>({name:x.name,role:x.role,team:x.team,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),actionCount:Object.keys(r.actions).length,voteCount:Object.keys(r.votes).length,history:r.history,eventLog:r.eventLog}:null,
-  message:r.message,publicResult:r.publicResult};
+  message:r.message,publicResult:r.publicResult,phaseDeadline:r.phaseDeadline||null};
 }
 function active(r){return r.players.filter(p=>p.alive)}
 function winCheck(r){
@@ -43,7 +43,7 @@ function resolveNight(r){
  let deaths=[];if(attack&&attack!==blocked&&!protectedIds.has(attack))deaths.push(attack);
  const hunter=acts.find(a=>a.kind==='hunter');if(hunter&&hunter.target!==blocked&&!protectedIds.has(hunter.target))deaths.push(hunter.target);
  deaths=[...new Set(deaths)];
- if(deaths.length&&acts.some(a=>a.kind==='doctor'))deaths=[];
+ if(deaths.length&&acts.some(a=>a.kind==='doctor'&&a.by!==blocked))deaths=[];
  const names=[];
  deaths.forEach(t=>{let p=r.players.find(x=>x.token===t&&x.alive);if(p){p.alive=false;names.push(p.name)}});
  const used=new Set(acts.map(a=>a.kind)).size;
@@ -54,7 +54,7 @@ function resolveNight(r){
  }
  r.publicResult=names.length?`${names.join(', ')} saiu(s) do jogo durante a noite.`:'Ninguém saiu do jogo durante a noite.';
  r.history.push({round:r.round,night:r.publicResult});
- r.phase='voting';r.actions={};r.votes={};r.message='A votação secreta está aberta.';
+ r.phase='voting';r.actions={};r.votes={};r.phaseDeadline=Date.now()+300000;r.message='A votação secreta está aberta.';
  winCheck(r);
 }
 function finishVote(r){
@@ -62,8 +62,16 @@ function finishVote(r){
  let vals=Object.values(c),max=Math.max(0,...vals),w=Object.keys(c).filter(k=>c[k]===max);
  let out='Empate: ninguém saiu nesta votação.';
  if(w.length===1){let p=r.players.find(x=>x.token===w[0]);if(p&&p.alive){p.alive=false;out=`${p.name} recebeu ${max} voto(s) e saiu do jogo. Papel: ${p.role}.`}}
- r.publicResult=out;r.history.push({round:r.round,vote:out});r.phase='result';r.message='A votação terminou.';winCheck(r);
+ r.publicResult=out;r.history.push({round:r.round,vote:out});r.phase='result';r.phaseDeadline=null;r.message='A votação terminou.';winCheck(r);
 }
+// Relógios oficiais do servidor: 3 minutos para ações e 5 minutos para votação.
+setInterval(()=>{const now=Date.now();for(const r of rooms.values()){
+ if(!r.phaseDeadline||now<r.phaseDeadline)continue;
+ if(r.phase==='night'){resolveNight(r)}
+ else if(r.phase==='voting'){finishVote(r)}
+ else r.phaseDeadline=null;
+}},500);
+
 async function handler(req,res){
  if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
  const u=new URL(req.url,'http://localhost'),p=u.pathname;
@@ -72,20 +80,18 @@ async function handler(req,res){
  try{
  let b=await read(req);
  if(req.method==='POST'&&p==='/api/create'){
-  let count=Math.max(5,Math.min(30,Number(b.count)||15)),names=(b.names||[]).slice(0,count).map(x=>String(x).trim()).filter(Boolean);
-  while(names.length<count)names.push('Jogador '+(names.length+1));
-  const moderatorName=String(b.moderatorName||'Moderador').trim()||'Moderador';
-  if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)return send(res,400,{error:'Existem nomes repetidos na lista. Use nomes diferentes para cada participante.'});
-  if(names.some(n=>n.toLowerCase()===moderatorName.toLowerCase()))return send(res,400,{error:'O nome do moderador não pode repetir um participante.'});
-  names.push(moderatorName); const total=names.length;
-  let pool=roles.slice(0,Math.min(total,roles.length));
-  if(total>15){let extra=total-15;for(let i=0;i<extra;i++)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
-  if(total<15){let culpritCount=total>=12?3:2;pool=roles.filter(x=>x[1]!=='Culpados').slice(0,total-culpritCount);pool.unshift(...Array.from({length:culpritCount},(_,i)=>roles[i]));while(pool.length<total)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
+  const count=Math.max(5,Math.min(30,Number(b.count)||15));
+  let names=(b.names||[]).map(x=>String(x).trim()).filter(Boolean);
+  if(names.length!==count)return send(res,400,{error:`Informe exatamente ${count} nomes de alunos. O moderador não ocupa uma vaga de jogador.`});
+  if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)return send(res,400,{error:'Existem nomes repetidos na lista. Use nomes diferentes para cada aluno.'});
+  let pool=roles.slice(0,Math.min(count,roles.length));
+  if(count>15){for(let i=15;i<count;i++)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
+  if(count<15){let culpritCount=count>=12?3:2;pool=roles.filter(x=>x[1]!=='Culpados').slice(0,count-culpritCount);pool.unshift(...Array.from({length:culpritCount},(_,i)=>roles[i]));while(pool.length<count)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
   for(let i=pool.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
   const players=names.map((name,i)=>({name,token:id(),role:pool[i][0],team:pool[i][1],description:pool[i][2],alive:true,used:{}}));
-  const modPlayer=players[players.length-1];
-  let r={code:code(),modToken:modPlayer.token,modSecret:id(),players,phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Aguardando participantes entrarem.',publicResult:''};
-  rooms.set(r.code,r);return send(res,200,{code:r.code,moderatorToken:r.modToken,moderatorSecret:r.modSecret,moderatorName:modPlayer.name,players:r.players.map(x=>({name:x.name,token:x.token}))});
+  const modToken=id();
+  let r={code:code(),modToken,players,phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Aguardando participantes entrarem.',publicResult:'',phaseDeadline:null};
+  rooms.set(r.code,r);return send(res,200,{code:r.code,moderatorToken:modToken,players:r.players.map(x=>({name:x.name,token:x.token}))});
  }
  if(req.method==='POST'&&p==='/api/join'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r)return send(res,404,{error:'Código de sala não encontrado.'});
@@ -100,10 +106,10 @@ async function handler(req,res){
  }
  if(req.method==='POST'&&p==='/api/mod'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r||b.token!==r.modToken)return send(res,403,{error:'Acesso do moderador inválido.'});
-  if(b.cmd==='start'&&r.phase==='lobby'){r.started=true;r.round=1;r.phase='night';r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
+  if(b.cmd==='start'&&r.phase==='lobby'){r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+180000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
   if(b.cmd==='resolve'&&r.phase==='night')resolveNight(r);
   if(b.cmd==='finishvote'&&r.phase==='voting')finishVote(r);
-  if(b.cmd==='next'&&r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.message=`Noite ${r.round}: façam suas escolhas.`}
+  if(b.cmd==='next'&&r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+180000;r.message=`Noite ${r.round}: façam suas escolhas.`}
   return send(res,200,publicState(r,r.modToken));
  }
  if(req.method==='POST'&&p==='/api/action'){
