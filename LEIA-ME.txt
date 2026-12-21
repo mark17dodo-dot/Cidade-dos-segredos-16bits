@@ -21,20 +21,28 @@ PUBLICAÇÃO SUGERIDA: RENDER + GITHUB
 8. Quando o serviço ficar como Live, copie o endereço HTTPS gerado, por exemplo:
    https://cidade-dos-segredos-online.onrender.com
 9. Abra esse endereço. Você, como moderador, cria a sala e informa o código aos alunos.
-10. Cada aluno abre o MESMO endereço em seu próprio dispositivo e entra com o código
-    e o nome que você cadastrou.
+10. Cada aluno abre o MESMO endereço em seu próprio dispositivo, informa o código da sala
+    e escolhe o próprio nome.
 
 COMO FUNCIONA
 -------------
-- O moderador informa seu próprio nome, define o número de alunos (5 a 30) e cadastra os nomes.
-- O moderador também recebe um personagem e um papel secreto, podendo usar poderes e votar.
-- O moderador mantém o painel de controle e sua ficha de jogador aparece separadamente.
+- O moderador define apenas o limite de participantes (5 a 30) e cria a sala.
+- Os alunos entram usando o código e escolhem seus próprios nomes; o moderador vê a lista
+  atualizar automaticamente no painel. Nomes repetidos na mesma sala são recusados.
+- O moderador é exclusivamente controlador: não recebe personagem, não usa poderes e não vota.
+- Cada aluno recebe seu próprio personagem e papel secreto.
 - O servidor cria um código aleatório exclusivo para a sala.
 - Cada aluno entra com o código e seu nome.
 - O papel e a ação de cada aluno são privados para os outros alunos.
 - O painel do moderador mostra participantes, estado de cada jogador, ações realizadas,
   votos recebidos e um registro detalhado de quem fez o quê e em quem.
-- O moderador encerra a noite e a votação, publica o resultado e inicia a próxima rodada.
+- Cada noite tem limite de 3 minutos para as ações; a votação tem limite de 5 minutos.
+- Os temporizadores são controlados pelo servidor; ao acabar o tempo, a fase é encerrada automaticamente.
+- Ao começar a votação, todos os jogadores veem quem saiu durante a noite.
+- Se o Investigador apontar corretamente para um jogador com o papel Assassino, esse Assassino
+  sai do jogo ao resolver a noite.
+- Se a equipe dos culpados for eliminada, a Cidade vence; se os culpados alcançarem ou
+  superarem os jogadores da Cidade, a equipe dos Assassinos vence.
 - Alunos eliminados não podem continuar agindo ou votando.
 
 AVISOS IMPORTANTES
