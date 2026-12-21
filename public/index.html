@@ -17,7 +17,12 @@ async function api(url,data){let r=await fetch(url,data?{method:'POST',headers:{
 function showRoom(){ $('home').classList.add('hidden');$('room').classList.remove('hidden');$('roomCode').textContent=code;refresh();if(timer)clearInterval(timer);timer=setInterval(refresh,1800)}
 async function createRoom(){try{let count=+$('count').value,names=$('names').value.split('\n').map(x=>x.trim()).filter(Boolean);let r=await api('/api/create',{count,names,moderatorName:$('moderatorName').value.trim()});code=r.code;token=r.moderatorToken;modToken=token;isMod=true;showRoom()}catch(e){$('homeMsg').textContent=e.message}}
 async function joinRoom(){try{let r=await api('/api/join',{code:$('joinCode').value.trim().toUpperCase(),name:$('joinName').value.trim()});code=$('joinCode').value.trim().toUpperCase();token=r.token;isMod=false;showRoom()}catch(e){$('homeMsg').textContent=e.message}}
-async function refresh(){try{let s=await api('/api/state?code='+encodeURIComponent(code)+'&token='+encodeURIComponent(token));render(s)}catch(e){$('message').textContent=e.message}}
+async function refresh(){
+ const active=document.activeElement;
+ if(active && (active.id==='target'||active.id==='vote')) return;
+ try{let s=await api('/api/state?code='+encodeURIComponent(code)+'&token='+encodeURIComponent(token));render(s)}
+ catch(e){$('message').textContent=e.message}
+}
 function render(s){$('phase').textContent=s.phase==='lobby'?'Sala de espera':s.phase==='night'?'Noite '+s.round:s.phase==='voting'?'Votação':'Resultado';$('heading').textContent=s.finished?'Partida encerrada':s.phase==='lobby'?'Aguardando início':s.phase==='night'?'A noite está acontecendo':s.phase==='voting'?'Votação em andamento':'Resultado da rodada';$('message').textContent=s.message||'';$('publicRoster').innerHTML=s.roster.map(p=>`<div class="player">${esc(p.name)} — ${p.alive?'Em jogo':'Saiu do jogo'}</div>`).join('');
  if(isMod){$('moderator').classList.remove('hidden');$('student').classList.remove('hidden');renderMod(s);renderStudent(s)}else{$('student').classList.remove('hidden');$('moderator').classList.add('hidden');renderStudent(s)}
 }
@@ -49,9 +54,22 @@ function actionForm(p,roster){let targetRoles=['Assassino','Mago','Guardião','I
  return `<label>Escolha um participante</label><select id="target"><option value="">Selecione...</option>${opts.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select><button onclick="sendTarget('${kind}')">Confirmar ação</button><button class="alt" onclick="sendAction('pass')">Não usar meu poder nesta noite</button>`;
 }
 function voteForm(roster,my){return `<label>Em quem você vota?</label><select id="vote"><option value="">Selecione...</option>${roster.filter(x=>x.alive&&x.name!==my).map(x=>`<option>${esc(x.name)}</option>`).join('')}</select><button onclick="sendVote()">Registrar voto secreto</button>`}
-async function sendTarget(kind){let name=$('target').value;if(!name)return alert('Escolha alguém.');try{let s=await api('/api/state?code='+code+'&token='+token),target=s.roster.find(x=>x.name===name);await api('/api/action',{code,token,kind,target:target.token});refresh()}catch(e){alert(e.message)}}
-async function sendAction(kind){try{await api('/api/action',{code,token,kind});refresh()}catch(e){alert(e.message)}}
-async function sendVote(){let name=$('vote').value;if(!name)return alert('Escolha alguém.');try{let s=await api('/api/state?code='+code+'&token='+token),target=s.roster.find(x=>x.name===name);await api('/api/vote',{code,token,target:target.token});refresh()}catch(e){alert(e.message)}}
+async function sendTarget(kind){
+ let name=$('target')?.value;
+ if(!name)return alert('Escolha alguém.');
+ try{await api('/api/action',{code,token,kind,targetName:name});refresh()}
+ catch(e){alert(e.message)}
+}
+async function sendAction(kind){
+ try{await api('/api/action',{code,token,kind});refresh()}
+ catch(e){alert(e.message)}
+}
+async function sendVote(){
+ let name=$('vote')?.value;
+ if(!name)return alert('Escolha alguém.');
+ try{await api('/api/vote',{code,token,targetName:name});refresh()}
+ catch(e){alert(e.message)}
+}
 async function modCmd(cmd){try{await api('/api/mod',{code,token,cmd});refresh()}catch(e){$('modMsg').textContent=e.message}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 </script><script>if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script></body></html>
