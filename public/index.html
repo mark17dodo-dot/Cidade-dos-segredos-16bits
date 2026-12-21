@@ -26,7 +26,7 @@ function renderMod(s){let m=s.moderator;if(!m)return;$('modRoster').innerHTML=m.
  if(s.phase==='lobby')html=`<p>${m.players.length} participantes cadastrados.</p><button onclick="modCmd('start')">Iniciar partida</button>`;
  if(s.phase==='night')html=`<p>Ações concluídas: <b>${acted}/${active.length}</b> (inclui alunos sem poder especial que não precisam agir).</p><button onclick="modCmd('resolve')">Encerrar noite e revelar resultado</button><small>O moderador pode encerrar quando considerar que todos terminaram.</small>`;
  if(s.phase==='voting')html=`<p>Votos recebidos: <b>${voted}/${active.length}</b></p><button onclick="modCmd('finishvote')">Encerrar votação e revelar quem saiu</button>`;
- if(s.phase==='result')html=`<div class="notice">${esc(s.publicResult||'')}</div>${s.finished?`<h2 class="success">${esc(s.winner)} venceu!</h2>`:'<button onclick="modCmd(\\'next\\')">Começar próxima noite</button>'}`;
+ if(s.phase==='result')html=`<div class="notice">${esc(s.publicResult||'')}</div>${s.finished?`<h2 class="success">${esc(s.winner)} venceu!</h2>`:'<button onclick="modCmd(&quot;next&quot;)">Começar próxima noite</button>'}`;
  $('modControls').innerHTML=html;
  let logs=(m.eventLog||[]).slice().reverse().map(e=>`<div class="player"><b>Rodada ${e.round} • ${esc(e.phase)}</b><br>${esc(e.player)} ${esc(e.action)} → ${esc(e.target)}</div>`).join('')||'<p class="muted">Nenhuma ação registrada ainda.</p>';
  $('modControls').innerHTML+=`<h3>Registro detalhado (visível só ao moderador)</h3><div class="grid">${logs}</div>`;
