@@ -5,7 +5,7 @@ const roles=[
  ['Assassino','Culpados','Escolha o alvo do grupo dos culpados.'],
  ['Impostor','Culpados','Você faz parte dos culpados. Uma vez, pode falsificar uma investigação.'],
  ['Mago','Cidade','Proteja uma pessoa nesta noite. Não repita o alvo em noites seguidas.'],
- ['Médico','Cidade','Uma vez na partida, pode impedir as eliminações da noite.'],
+ ['Médico','Cidade','Uma vez por rodada, pode salvar uma pessoa, inclusive você mesmo.'],
  ['Investigador','Cidade','Investigue uma pessoa e descubra se ela pertence aos culpados.'],
  ['Telepata','Cidade','Uma vez na partida, descubra o papel exato de uma pessoa.'],
  ['Guardião','Cidade','Proteja uma pessoa nesta noite. Não repita o alvo em noites seguidas.'],
@@ -47,9 +47,10 @@ function winCheck(r){
  else if(bad>=good){r.winner='Assassinos';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
  else if(a.length===0){r.winner='Empate';r.finished=true;r.phase='result';r.publicResult='A partida terminou em empate.'}
 }
+function allNightActionsDone(r){return active(r).filter(p=>p.role!=='Cidadão comum').every(p=>!!r.actions[p.token]);}
 function resolveNight(r){
  const acts=Object.values(r.actions),blocked=acts.find(a=>a.kind==='block')?.target;
- const protectedIds=new Set(acts.filter(a=>a.kind==='protect'&&a.target!==blocked).map(a=>a.target));
+ const protectedIds=new Set(acts.filter(a=>(a.kind==='protect'||a.kind==='doctor')&&a.target!==blocked).map(a=>a.target));
  const assassinTargets=acts.filter(a=>a.kind==='attack').map(a=>a.target);
  let attack=null;if(assassinTargets.length){let counts={};assassinTargets.forEach(x=>counts[x]=(counts[x]||0)+1);let top=Math.max(...Object.values(counts)),w=Object.keys(counts).filter(k=>counts[k]===top);if(w.length===1)attack=w[0]}
  let deaths=[];if(attack&&attack!==blocked&&!protectedIds.has(attack))deaths.push(attack);
@@ -60,7 +61,6 @@ function resolveNight(r){
  }
  const hunter=acts.find(a=>a.kind==='hunter');if(hunter&&hunter.target!==blocked&&!protectedIds.has(hunter.target))deaths.push(hunter.target);
  deaths=[...new Set(deaths)];
- if(deaths.length&&acts.some(a=>a.kind==='doctor'&&a.by!==blocked))deaths=[];
  const names=[];
  deaths.forEach(t=>{let p=r.players.find(x=>x.token===t&&x.alive);if(p){p.alive=false;names.push(p.name)}});
  const used=new Set(acts.map(a=>a.kind)).size;
@@ -133,15 +133,18 @@ async function handler(req,res){
   const role=pl.role,kind=b.kind;
   let allowed={'Assassino':['attack'],'Mago':['protect'],'Guardião':['protect'],'Médico':['doctor'],'Investigador':['investigate'],'Telepata':['telepath'],'Observador':['observe'],'Caçador':['hunter'],'Alquimista':['block'],'Impostor':['fake']};
   if(kind!=='pass'&&!(allowed[role]||[]).includes(kind))return send(res,403,{error:'Ação não permitida para seu personagem.'});
-  if(kind!=='pass'&&['attack','protect','investigate','telepath','hunter','block'].includes(kind)&&(!target||target.token===pl.token))return send(res,400,{error:'Escolha um participante válido.'});
-  if(['doctor','telepath','hunter','block','fake'].includes(kind)&&pl.used[kind])return send(res,400,{error:'Esse poder já foi usado.'});
+  if(kind!=='pass'&&['attack','protect','investigate','telepath','hunter','block','doctor'].includes(kind)&&(!target||(target.token===pl.token&&kind!=='doctor')))return send(res,400,{error:'Escolha um participante válido.'});
+  if(['telepath','hunter','block','fake'].includes(kind)&&pl.used[kind])return send(res,400,{error:'Esse poder já foi usado.'});
+  if(kind==='doctor'&&pl.used.doctorRound===r.round)return send(res,400,{error:'Você já usou o poder do médico nesta rodada.'});
   if(kind==='protect'&&r.lastProtect[pl.token]===target.token)return send(res,400,{error:'Você não pode proteger a mesma pessoa em noites seguidas.'});
   if(kind==='protect')r.lastProtect[pl.token]=target.token;
   if(kind==='block'&&target.team==='Culpados')return send(res,400,{error:'Esse poder não bloqueia os culpados.'});
-  if(['doctor','telepath','hunter','block','fake'].includes(kind))pl.used[kind]=true;
+  if(['telepath','hunter','block','fake'].includes(kind))pl.used[kind]=true;
+  if(kind==='doctor')pl.used.doctorRound=r.round;
   r.actions[pl.token]={kind,target:target?.token,by:pl.token};
   r.eventLog.push({round:r.round,phase:'Noite',player:pl.name,role:pl.role,action:kind,target:target?.name||'—',time:new Date().toISOString()});
-  return send(res,200,{ok:true});
+  if(allNightActionsDone(r))resolveNight(r);
+  return send(res,200,{ok:true,phase:r.phase});
  }
  if(req.method==='POST'&&p==='/api/vote'){
   let r=rooms.get(String(b.code||'').toUpperCase()),pl=r?.players.find(x=>x.token===b.token),target=r?.players.find(x=>x.name===String(b.targetName||'')&&x.alive);
@@ -149,7 +152,8 @@ async function handler(req,res){
   if(r.votes[pl.token])return send(res,400,{error:'Você já votou.'});
   r.votes[pl.token]=target.token;
   r.eventLog.push({round:r.round,phase:'Votação',player:pl.name,action:'Votou',target:target.name,time:new Date().toISOString()});
-  return send(res,200,{ok:true});
+  if(active(r).every(x=>r.votes[x.token]))finishVote(r);
+  return send(res,200,{ok:true,phase:r.phase});
  }
  return send(res,404,{error:'Rota não encontrada.'});
  }catch(e){return send(res,500,{error:'Erro interno: '+e.message})}
