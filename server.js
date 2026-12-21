@@ -24,6 +24,7 @@ function publicState(r,token){
  const p=r.players.find(x=>x.token===token),mod=token===r.modToken;
  return {code:r.code,capacity:r.capacity,phase:r.phase,round:r.round,started:r.started,finished:r.finished,winner:r.winner,
   roster:r.players.map(x=>({name:x.name,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),
+  history:r.history, publicResult:r.publicResult, winner:r.winner, finished:r.finished,
   me:p?{name:p.name,role:p.role,team:p.team,description:p.description,alive:p.alive,acted:!!r.actions[p.token],voted:!!r.votes[p.token],result:r.privateResults[p.token]||null}:null,
   moderator:mod?{secret:r.modSecret,players:r.players.map(x=>({name:x.name,role:x.role,team:x.team,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),actionCount:Object.keys(r.actions).length,voteCount:Object.keys(r.votes).length,history:r.history,eventLog:r.eventLog}:null,
   message:r.message,publicResult:r.publicResult,phaseDeadline:r.phaseDeadline||null};
@@ -46,6 +47,7 @@ function winCheck(r){
  if(bad===0){r.winner='Cidade';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
  else if(bad>=good){r.winner='Assassinos';r.finished=true;r.phase='result';r.publicResult=(r.publicResult||'')+' A partida terminou.'}
  else if(a.length===0){r.winner='Empate';r.finished=true;r.phase='result';r.publicResult='A partida terminou em empate.'}
+ if(r.finished && !r.history.some(h=>h.final===r.winner)){r.history.push({round:r.round,final:r.winner,text:r.winner==='Cidade'?'A CIDADE VENCEU!':r.winner==='Assassinos'?'OS ASSASSINOS VENCERAM!':'A PARTIDA TERMINOU EM EMPATE.'});}
 }
 function allNightActionsDone(r){return active(r).filter(p=>p.role!=='Cidadão comum').every(p=>!!r.actions[p.token]);}
 function resolveNight(r){
