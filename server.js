@@ -101,7 +101,7 @@ async function handler(req,res){
  try{
  let b=await read(req);
  if(req.method==='POST'&&p==='/api/create'){
-  const capacity=Math.max(5,Math.min(30,Math.floor(Number(b.count)||15)));
+  const capacity=30;
   const name=String(b.name||'').trim(); if(name.length<2||name.length>24)return send(res,400,{error:'Digite um nome entre 2 e 24 caracteres.'});
   const r={code:code(),modToken:id(),capacity,players:[],phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Sala criada. Aguardando os jogadores entrarem.',publicResult:'',phaseDeadline:null};
   r.players.push({name,token:r.modToken,role:null,team:null,description:"Aguardando o início da partida.",alive:true,used:{}}); rooms.set(r.code,r);return send(res,200,{code:r.code,token:r.modToken,capacity});
