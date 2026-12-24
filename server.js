@@ -26,7 +26,8 @@ function publicState(r,token){
   roster:r.players.map(x=>({name:x.name,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),
   history:r.history, publicResult:r.publicResult, winner:r.winner, finished:r.finished,
   me:p?{name:p.name,role:p.role,team:p.team,description:p.description,alive:p.alive,acted:!!r.actions[p.token],voted:!!r.votes[p.token],result:r.privateResults[p.token]||null}:null,
-  moderator:mod?{secret:r.modSecret,players:r.players.map(x=>({name:x.name,role:x.role,team:x.team,alive:x.alive,acted:!!r.actions[x.token],voted:!!r.votes[x.token]})),actionCount:Object.keys(r.actions).length,voteCount:Object.keys(r.votes).length,history:r.history,eventLog:r.eventLog}:null,
+  host:mod,
+
   message:r.message,publicResult:r.publicResult,phaseDeadline:r.phaseDeadline||null};
 }
 function active(r){return r.players.filter(p=>p.alive)}
@@ -81,13 +82,14 @@ function finishVote(r){
  let vals=Object.values(c),max=Math.max(0,...vals),w=Object.keys(c).filter(k=>c[k]===max);
  let out='Empate: ninguém saiu nesta votação.';
  if(w.length===1){let p=r.players.find(x=>x.token===w[0]);if(p&&p.alive){p.alive=false;out=`${p.name} recebeu ${max} voto(s) e saiu do jogo. Papel: ${p.role}.`}}
- r.publicResult=out;r.history.push({round:r.round,vote:out});r.phase='result';r.phaseDeadline=null;r.message='A votação terminou.';winCheck(r);
+ r.publicResult=out;r.history.push({round:r.round,vote:out});r.phase='result';r.phaseDeadline=Date.now()+10000;r.message='A votação terminou.';winCheck(r);if(r.finished)r.phaseDeadline=null;
 }
 // Relógios oficiais do servidor: 3 minutos para ações e 5 minutos para votação.
 setInterval(()=>{const now=Date.now();for(const r of rooms.values()){
  if(!r.phaseDeadline||now<r.phaseDeadline)continue;
  if(r.phase==='night'){resolveNight(r)}
  else if(r.phase==='voting'){finishVote(r)}
+ else if(r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+180000;r.message=`Noite ${r.round}: façam suas escolhas.`;if(allNightActionsDone(r))resolveNight(r)}
  else r.phaseDeadline=null;
 }},500);
 
@@ -99,9 +101,10 @@ async function handler(req,res){
  try{
  let b=await read(req);
  if(req.method==='POST'&&p==='/api/create'){
-  const capacity=Math.max(5,Math.min(30,Number(b.count)||15));
+  const capacity=Math.max(5,Math.min(30,Math.floor(Number(b.count)||15)));
+  const name=String(b.name||'').trim(); if(name.length<2||name.length>24)return send(res,400,{error:'Digite um nome entre 2 e 24 caracteres.'});
   const r={code:code(),modToken:id(),capacity,players:[],phase:'lobby',round:0,started:false,finished:false,winner:null,actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},message:'Sala criada. Aguardando os jogadores entrarem.',publicResult:'',phaseDeadline:null};
-  rooms.set(r.code,r);return send(res,200,{code:r.code,moderatorToken:r.modToken,capacity});
+  r.players.push({name,token:r.modToken,role:null,team:null,description:"Aguardando o início da partida.",alive:true,used:{}}); rooms.set(r.code,r);return send(res,200,{code:r.code,token:r.modToken,capacity});
  }
  if(req.method==='POST'&&p==='/api/join'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r)return send(res,404,{error:'Código de sala não encontrado.'});
@@ -122,9 +125,7 @@ async function handler(req,res){
  if(req.method==='POST'&&p==='/api/mod'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r||b.token!==r.modToken)return send(res,403,{error:'Acesso do moderador inválido.'});
   if(b.cmd==='start'&&r.phase==='lobby'){if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});assignRoles(r);r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+180000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
-  if(b.cmd==='resolve'&&r.phase==='night')resolveNight(r);
-  if(b.cmd==='finishvote'&&r.phase==='voting')finishVote(r);
-  if(b.cmd==='next'&&r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+180000;r.message=`Noite ${r.round}: façam suas escolhas.`}
+  if(b.cmd!=='start')return send(res,403,{error:'As fases avançam automaticamente.'});
   return send(res,200,publicState(r,r.modToken));
  }
  if(req.method==='POST'&&p==='/api/action'){
