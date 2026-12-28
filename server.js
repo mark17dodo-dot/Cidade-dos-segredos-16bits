@@ -115,8 +115,11 @@ async function handler(req,res){
  }
  if(req.method==='POST'&&p==='/api/mod'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r||b.token!==r.modToken)return send(res,403,{error:'Acesso do moderador inválido.'});
-  if(b.cmd==='start'&&r.phase==='lobby'){if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});assignRoles(r);r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+60000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
-  if(b.cmd!=='start')return send(res,403,{error:'As fases avançam automaticamente.'});
+  if(!['start','restart'].includes(b.cmd))return send(res,403,{error:'As fases avançam automaticamente.'});
+  if((b.cmd==='start'&&r.phase!=='lobby')||(b.cmd==='restart'&&!r.finished))return send(res,409,{error:'Não é possível iniciar agora.'});
+  if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});
+  Object.assign(r,{started:true,finished:false,winner:null,round:1,phase:'night',actions:{},votes:{},privateResults:{},history:[],eventLog:[],lastProtect:{},publicResult:'',phaseDeadline:Date.now()+60000,message:'Noite 1: cada participante com poder deve enviar sua ação.'});
+  r.players.forEach(p=>{p.alive=true;p.used={}});assignRoles(r);
   return send(res,200,publicState(r,r.modToken));
  }
  if(req.method==='POST'&&p==='/api/action'){
