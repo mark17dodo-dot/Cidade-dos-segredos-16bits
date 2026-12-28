@@ -3,12 +3,9 @@ const PORT=process.env.PORT||3000, ROOT=path.join(__dirname,'public'), rooms=new
 const roles=[
  ['Assassino','Culpados','Escolha o alvo do grupo dos culpados.'],
  ['Assassino','Culpados','Escolha o alvo do grupo dos culpados.'],
- ['Impostor','Culpados','Você faz parte dos culpados. Uma vez, pode falsificar uma investigação.'],
- ['Mago','Cidade','Proteja uma pessoa nesta noite. Não repita o alvo em noites seguidas.'],
  ['Médico','Cidade','Uma vez por rodada, pode salvar uma pessoa, inclusive você mesmo.'],
- ['Investigador','Cidade','Investigue uma pessoa e descubra se ela pertence aos culpados.'],
+ ['Investigador','Cidade','Investigue uma pessoa. Se for um Assassino, ele será eliminado se não estiver protegido.'],
  ['Telepata','Cidade','Uma vez na partida, descubra o papel exato de uma pessoa.'],
- ['Guardião','Cidade','Proteja uma pessoa nesta noite. Não repita o alvo em noites seguidas.'],
  ['Observador','Cidade','Descubra quantos poderes diferentes foram usados nesta noite.'],
  ['Caçador','Independente','Uma vez na partida, escolha alguém para eliminar. Seu objetivo é sobreviver até o fim.'],
  ['Alquimista','Cidade','Uma vez na partida, bloqueie o poder de uma pessoa.'],
@@ -32,14 +29,9 @@ function publicState(r,token){
 }
 function active(r){return r.players.filter(p=>p.alive)}
 function assignRoles(r){
- let count=r.players.length, pool=roles.slice(0,Math.min(count,roles.length));
- if(count>15){for(let i=15;i<count;i++)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.'])}
- if(count<15){
-  let culpritCount=count>=12?3:2;
-  pool=roles.filter(x=>x[1]!=='Culpados').slice(0,count-culpritCount);
-  pool.unshift(...Array.from({length:culpritCount},(_,i)=>roles[i]));
-  while(pool.length<count)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.']);
- }
+ let count=r.players.length, culpritCount=count>=7?2:1;
+ let pool=roles.filter(x=>x[1]==='Culpados').slice(0,culpritCount).concat(roles.filter(x=>x[1]!=='Culpados').slice(0,count-culpritCount));
+ while(pool.length<count)pool.push(['Cidadão comum','Cidade','Sem poder especial. Converse, observe e vote.']);
  for(let i=pool.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
  r.players.forEach((p,i)=>{p.role=pool[i][0];p.team=pool[i][1];p.description=pool[i][2]});
 }
@@ -56,23 +48,22 @@ function resolveNight(r){
  const protectedIds=new Set(acts.filter(a=>(a.kind==='protect'||a.kind==='doctor')&&a.target!==blocked).map(a=>a.target));
  const assassinTargets=acts.filter(a=>a.kind==='attack').map(a=>a.target);
  let attack=null;if(assassinTargets.length){let counts={};assassinTargets.forEach(x=>counts[x]=(counts[x]||0)+1);let top=Math.max(...Object.values(counts)),w=Object.keys(counts).filter(k=>counts[k]===top);if(w.length===1)attack=w[0]}
- let deaths=[];if(attack&&attack!==blocked&&!protectedIds.has(attack))deaths.push(attack);
+ let deaths=new Map(); const mark=(t,c)=>{if(!deaths.has(t))deaths.set(t,[]);deaths.get(t).push(c)};if(attack&&attack!==blocked&&!protectedIds.has(attack))mark(attack,"foi pego pelos Assassinos");
  // Se o investigador apontar corretamente para um Assassino, esse alvo é eliminado ao resolver a noite.
  for(const a of acts.filter(x=>x.kind==='investigate')){
   const target=r.players.find(p=>p.token===a.target&&p.alive);
-  if(target&&target.role==='Assassino'&&target.token!==blocked&&!protectedIds.has(target.token))deaths.push(target.token);
+  if(target&&target.role==='Assassino'&&target.token!==blocked&&!protectedIds.has(target.token))mark(target.token,"era um Assassino e foi eliminado pelo Investigador");
  }
- const hunter=acts.find(a=>a.kind==='hunter');if(hunter&&hunter.target!==blocked&&!protectedIds.has(hunter.target))deaths.push(hunter.target);
- deaths=[...new Set(deaths)];
+ const hunter=acts.find(a=>a.kind==='hunter');if(hunter&&hunter.target!==blocked&&!protectedIds.has(hunter.target))mark(hunter.target,"foi caçado pelo Caçador");
  const names=[];
- deaths.forEach(t=>{let p=r.players.find(x=>x.token===t&&x.alive);if(p){p.alive=false;names.push(p.name)}});
+ for(const [t,causes] of deaths){let p=r.players.find(x=>x.token===t&&x.alive);if(p){p.alive=false;names.push(`${p.name} ${causes.join(' e também ')}!`)}}
  const used=new Set(acts.map(a=>a.kind)).size;
  for(const a of acts){
-  if(a.kind==='investigate'){let target=r.players.find(p=>p.token===a.target);let guilty=target?.team==='Culpados';if(acts.some(x=>x.kind==='fake'))guilty=!guilty;r.privateResults[a.by]=`${target.name} é ${guilty?'CULPADO':'NÃO CULPADO'}.`}
+  if(a.kind==='investigate'){let target=r.players.find(p=>p.token===a.target);let guilty=target?.team==='Culpados';r.privateResults[a.by]=`${target.name} é ${guilty?'CULPADO':'NÃO CULPADO'}.`}
   if(a.kind==='telepath'){let target=r.players.find(p=>p.token===a.target);r.privateResults[a.by]=`O papel de ${target.name} é ${target.role}.`}
   if(a.kind==='observe')r.privateResults[a.by]=`${used} poderes diferentes foram usados nesta noite.`
  }
- r.publicResult=names.length?`${names.join(', ')} saiu(s) do jogo durante a noite.`:'Ninguém saiu do jogo durante a noite.';
+ r.publicResult=names.length?names.join(' '):'Ninguém saiu do jogo durante a noite.';
  r.history.push({round:r.round,night:r.publicResult});
  r.phase='voting';r.actions={};r.votes={};r.phaseDeadline=Date.now()+60000;r.message='A votação secreta está aberta.';
  winCheck(r);
@@ -84,7 +75,7 @@ function finishVote(r){
  if(w.length===1){let p=r.players.find(x=>x.token===w[0]);if(p&&p.alive){p.alive=false;out=`${p.name} recebeu ${max} voto(s) e saiu do jogo. Papel: ${p.role}.`}}
  r.publicResult=out;r.history.push({round:r.round,vote:out});r.phase='result';r.phaseDeadline=Date.now()+10000;r.message='A votação terminou.';winCheck(r);if(r.finished)r.phaseDeadline=null;
 }
-// Relógios oficiais do servidor: 3 minutos para ações e 5 minutos para votação.
+// Relógios oficiais do servidor: 1 minuto para ações e 1 minuto para votação.
 setInterval(()=>{const now=Date.now();for(const r of rooms.values()){
  if(!r.phaseDeadline||now<r.phaseDeadline)continue;
  if(r.phase==='night'){resolveNight(r)}
@@ -134,7 +125,7 @@ async function handler(req,res){
   if(r.actions[pl.token])return send(res,400,{error:'Você já enviou sua ação nesta noite.'});
   let target=r.players.find(x=>x.name===String(b.targetName||'')&&x.alive);
   const role=pl.role,kind=b.kind;
-  let allowed={'Assassino':['attack'],'Mago':['protect'],'Guardião':['protect'],'Médico':['doctor'],'Investigador':['investigate'],'Telepata':['telepath'],'Observador':['observe'],'Caçador':['hunter'],'Alquimista':['block'],'Impostor':['fake']};
+  let allowed={'Assassino':['attack'],'Médico':['doctor'],'Investigador':['investigate'],'Telepata':['telepath'],'Observador':['observe'],'Caçador':['hunter'],'Alquimista':['block']};
   if(kind!=='pass'&&!(allowed[role]||[]).includes(kind))return send(res,403,{error:'Ação não permitida para seu personagem.'});
   if(kind!=='pass'&&['attack','protect','investigate','telepath','hunter','block','doctor'].includes(kind)&&(!target||(target.token===pl.token&&kind!=='doctor')))return send(res,400,{error:'Escolha um participante válido.'});
   if(['telepath','hunter','block','fake'].includes(kind)&&pl.used[kind])return send(res,400,{error:'Esse poder já foi usado.'});
