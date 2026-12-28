@@ -35,8 +35,8 @@ function renderStudent(s){let p=s.me;if(!p)return;$('studentName').textContent=p
  else if(s.phase==='voting'){area=`<div class="notice"><b>Resultado da noite:</b> ${esc(s.publicResult||'Nenhuma eliminação durante a noite.')}</div>`+(p.voted?'<div class="notice success">Seu voto foi registrado. Aguarde.</div>':voteForm(s.roster,p.name));$('studentStatus').textContent=p.voted?'Você já votou.':'A votação está aberta.'}
  else if(s.phase==='result'){area=`<div class="notice">${esc(s.publicResult||'A rodada terminou.')}</div>${s.finished?`<h2>${winnerText(s.winner)}</h2>`:'A próxima noite começa automaticamente.'}`;$('studentStatus').textContent='Resultado divulgado para todos.'}
  else {$('studentStatus').textContent='Aguardando o início da partida.'}
- if(s.finished)area+=`<div class="notice success"><h2>${winnerText(s.winner)}</h2></div>`;
- if(p.result)area+=`<div class="notice"><b>Seu resultado privado:</b> ${esc(p.result)}</div>`;
+ if(s.finished){area=`<div class="notice success"><h2>${winnerText(s.winner)}</h2></div>`+(s.host?'<button onclick="restartGame(this)">Jogar novamente</button>':'<p>Aguardando o criador iniciar uma nova partida...</p>');$('studentStatus').textContent='Partida encerrada.';}
+ if(p.result&&!s.finished)area+=`<div class="notice"><b>Seu resultado privado:</b> ${esc(p.result)}</div>`;
  if($('studentAction').dataset.mark!==area){$('studentAction').innerHTML=area;$('studentAction').dataset.mark=area;}
 }
 function actionForm(p,roster){let targetRoles=['Assassino','Investigador','Telepata','Caçador','Alquimista','Médico'];if(p.role==='Cidadão comum')return '<p>Você não tem ação noturna. Aguarde a votação.</p>';
@@ -63,6 +63,7 @@ async function sendVote(){
  try{await api('/api/vote',{code,token,targetName:name});refresh()}
  catch(e){alert(e.message)}
 }
+async function restartGame(button){button.disabled=true;try{await api('/api/mod',{code,token,cmd:'restart'});await refresh()}catch(e){alert(e.message);button.disabled=false}}
 async function startGame(){try{await api('/api/mod',{code,token,cmd:'start'});await refresh()}catch(e){alert(e.message)}}
 async function modCmd(cmd){try{await api('/api/mod',{code,token,cmd});refresh()}catch(e){$('modMsg').textContent=e.message}}
 function winnerText(w){return w==='Assassinos'?'Os Assassinos venceram!':w==='Cidade'?'A Cidade venceu!':'A partida terminou em empate.'}
