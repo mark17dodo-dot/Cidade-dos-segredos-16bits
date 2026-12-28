@@ -74,7 +74,7 @@ function resolveNight(r){
  }
  r.publicResult=names.length?`${names.join(', ')} saiu(s) do jogo durante a noite.`:'Ninguém saiu do jogo durante a noite.';
  r.history.push({round:r.round,night:r.publicResult});
- r.phase='voting';r.actions={};r.votes={};r.phaseDeadline=Date.now()+300000;r.message='A votação secreta está aberta.';
+ r.phase='voting';r.actions={};r.votes={};r.phaseDeadline=Date.now()+60000;r.message='A votação secreta está aberta.';
  winCheck(r);
 }
 function finishVote(r){
@@ -89,7 +89,7 @@ setInterval(()=>{const now=Date.now();for(const r of rooms.values()){
  if(!r.phaseDeadline||now<r.phaseDeadline)continue;
  if(r.phase==='night'){resolveNight(r)}
  else if(r.phase==='voting'){finishVote(r)}
- else if(r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+180000;r.message=`Noite ${r.round}: façam suas escolhas.`;if(allNightActionsDone(r))resolveNight(r)}
+ else if(r.phase==='result'&&!r.finished){r.round++;r.phase='night';r.actions={};r.votes={};r.privateResults={};r.publicResult='';r.phaseDeadline=Date.now()+60000;r.message=`Noite ${r.round}: façam suas escolhas.`;if(allNightActionsDone(r))resolveNight(r)}
  else r.phaseDeadline=null;
 }},500);
 
@@ -124,7 +124,7 @@ async function handler(req,res){
  }
  if(req.method==='POST'&&p==='/api/mod'){
   let r=rooms.get(String(b.code||'').toUpperCase());if(!r||b.token!==r.modToken)return send(res,403,{error:'Acesso do moderador inválido.'});
-  if(b.cmd==='start'&&r.phase==='lobby'){if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});assignRoles(r);r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+180000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
+  if(b.cmd==='start'&&r.phase==='lobby'){if(r.players.length<5)return send(res,400,{error:'São necessários pelo menos 5 jogadores para iniciar.'});assignRoles(r);r.started=true;r.round=1;r.phase='night';r.phaseDeadline=Date.now()+60000;r.message='Noite 1: cada participante com poder deve enviar sua ação.'}
   if(b.cmd!=='start')return send(res,403,{error:'As fases avançam automaticamente.'});
   return send(res,200,publicState(r,r.modToken));
  }
