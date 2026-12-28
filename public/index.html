@@ -39,10 +39,10 @@ function renderStudent(s){let p=s.me;if(!p)return;$('studentName').textContent=p
  if(p.result)area+=`<div class="notice"><b>Seu resultado privado:</b> ${esc(p.result)}</div>`;
  if($('studentAction').dataset.mark!==area){$('studentAction').innerHTML=area;$('studentAction').dataset.mark=area;}
 }
-function actionForm(p,roster){let targetRoles=['Assassino','Mago','Guardião','Investigador','Telepata','Caçador','Alquimista','Médico'];if(p.role==='Cidadão comum')return '<p>Você não tem ação noturna. Aguarde a votação.</p>';if(p.role==='Impostor')return `<button onclick="sendAction('fake')">Usar falsificação nesta rodada</button><button class="alt" onclick="sendAction('pass')">Não usar meu poder</button>`;
+function actionForm(p,roster){let targetRoles=['Assassino','Investigador','Telepata','Caçador','Alquimista','Médico'];if(p.role==='Cidadão comum')return '<p>Você não tem ação noturna. Aguarde a votação.</p>';
  if(p.role==='Observador')return `<button onclick="sendAction('observe')">Usar observação</button><button class="alt" onclick="sendAction('pass')">Concluir sem usar</button>`;
  if(p.role==='Médico'){let opts=roster.filter(x=>x.alive);return `<label>Escolha quem deseja salvar (você também pode se salvar)</label><select id="target"><option value="">Selecione...</option>${opts.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}${x.name===p.name?' (você)':''}</option>`).join('')}</select><button onclick="sendTarget('doctor')">Salvar esta pessoa</button><button class="alt" onclick="sendAction('pass')">Não usar nesta rodada</button>`;}
- let kind={'Assassino':'attack','Mago':'protect','Guardião':'protect','Investigador':'investigate','Telepata':'telepath','Caçador':'hunter','Alquimista':'block'}[p.role];
+ let kind={'Assassino':'attack','Investigador':'investigate','Telepata':'telepath','Caçador':'hunter','Alquimista':'block'}[p.role];
  let opts=roster.filter(x=>x.alive&&x.name!==p.name&&!(p.role==='Alquimista'&&false));
  return `<label>Escolha um participante</label><select id="target"><option value="">Selecione...</option>${opts.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select><button onclick="sendTarget('${kind}')">Confirmar ação</button><button class="alt" onclick="sendAction('pass')">Não usar meu poder nesta noite</button>`;
 }
